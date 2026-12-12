@@ -26,6 +26,17 @@ jobs:
       - name: Build mod
         run: gradle build
 
+      - name: Diagnose build outputs
+        run: |
+          echo "Java sources:"
+          find src/main/java -type f -name '*.java' -print
+          echo "Resources:"
+          find src/main/resources -type f -print
+          echo "Compiled classes:"
+          find build/classes/java/main -type f -print || true
+          echo "Processed resources:"
+          find build/resources/main -type f -print || true
+
       - name: Verify and package mod JAR
         shell: bash
         run: |
