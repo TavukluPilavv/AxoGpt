@@ -79,6 +79,16 @@ public final class AxoGpt implements ModInitializer {
                     miningMode = false;
                     server.getCommandManager().executeWithPrefix(bot.getCommandSource().withLevel(4), "player " + BOT_NAME + " stop");
                     reply(owner, "Senden uzaklaştım; güvenlik için kazmayı durdurdum.");
+                    return;
+                }
+                BlockPos target = findNearbyOre(bot);
+                ServerCommandSource miningSource = bot.getCommandSource().withLevel(4);
+                if (target != null) {
+                    server.getCommandManager().executeWithPrefix(miningSource,
+                        "player " + BOT_NAME + " look at " + (target.getX() + 0.5) + " " + (target.getY() + 0.5) + " " + (target.getZ() + 0.5));
+                    server.getCommandManager().executeWithPrefix(miningSource, "player " + BOT_NAME + " attack continuous");
+                } else {
+                    server.getCommandManager().executeWithPrefix(miningSource, "player " + BOT_NAME + " stop");
                 }
                 return;
             }
@@ -158,6 +168,40 @@ public final class AxoGpt implements ModInitializer {
         LOGGER.info("AxoGPT companion initialized.");
     }
 
+
+    private static BlockPos findNearbyOre(ServerPlayerEntity bot) {
+        net.minecraft.block.Block[] ores = {
+            net.minecraft.block.Blocks.COAL_ORE, net.minecraft.block.Blocks.DEEPSLATE_COAL_ORE,
+            net.minecraft.block.Blocks.IRON_ORE, net.minecraft.block.Blocks.DEEPSLATE_IRON_ORE,
+            net.minecraft.block.Blocks.COPPER_ORE, net.minecraft.block.Blocks.DEEPSLATE_COPPER_ORE,
+            net.minecraft.block.Blocks.GOLD_ORE, net.minecraft.block.Blocks.DEEPSLATE_GOLD_ORE,
+            net.minecraft.block.Blocks.REDSTONE_ORE, net.minecraft.block.Blocks.DEEPSLATE_REDSTONE_ORE,
+            net.minecraft.block.Blocks.LAPIS_ORE, net.minecraft.block.Blocks.DEEPSLATE_LAPIS_ORE,
+            net.minecraft.block.Blocks.DIAMOND_ORE, net.minecraft.block.Blocks.DEEPSLATE_DIAMOND_ORE,
+            net.minecraft.block.Blocks.EMERALD_ORE, net.minecraft.block.Blocks.DEEPSLATE_EMERALD_ORE
+        };
+        BlockPos origin = bot.getBlockPos();
+        BlockPos best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (int x = -8; x <= 8; x++) {
+            for (int y = -4; y <= 4; y++) {
+                for (int z = -8; z <= 8; z++) {
+                    BlockPos candidate = origin.add(x, y, z);
+                    double distance = bot.squaredDistanceTo(candidate.getX() + 0.5, candidate.getY() + 0.5, candidate.getZ() + 0.5);
+                    if (distance >= bestDistance) continue;
+                    net.minecraft.block.Block block = bot.getWorld().getBlockState(candidate).getBlock();
+                    for (net.minecraft.block.Block ore : ores) {
+                        if (block == ore) {
+                            best = candidate.toImmutable();
+                            bestDistance = distance;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
 
     private static void tryEat(ServerPlayerEntity bot, MinecraftServer server) {
         if (bot.getHungerManager().getFoodLevel() > 14) return;
