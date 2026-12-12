@@ -25,6 +25,14 @@ dependencies {
     modImplementation "maven.modrinth:TQTTVgYE:f2mvlGrg"
 }
 
+// Explicit source roots prevent an empty JAR if the project layout changes.
+sourceSets {
+    main {
+        java.setSrcDirs(["src/main/java"])
+        resources.setSrcDirs(["src/main/resources"])
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") { expand "version": project.version }
