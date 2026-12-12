@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "axogpt",
+  "version": "${version}",
+  "name": "AxoGPT",
+  "description": "Turkce komutlarla yonetilen Minecraft yol arkadasi.",
+  "authors": ["AxoGPT"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": { "main": ["dev.axogpt.AxoGpt"] },
+  "depends": {
+    "fabricloader": ">=0.16.5",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
