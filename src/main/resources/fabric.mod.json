@@ -3,7 +3,7 @@
   "id": "axogpt",
   "version": "${version}",
   "name": "AxoGPT",
-  "description": "Turkce komutlarla yonetilen Minecraft yol arkadasi.",
+  "description": "Turkce oyuncu tabanli Minecraft yol arkadasi.",
   "authors": ["AxoGPT"],
   "license": "MIT",
   "environment": "*",
@@ -12,6 +12,7 @@
     "fabricloader": ">=0.16.5",
     "minecraft": "~1.21.1",
     "java": ">=21",
-    "fabric-api": "*"
+    "fabric-api": "*",
+    "carpet": ">=1.4.147"
   }
 }
