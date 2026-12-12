@@ -4,7 +4,6 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.passive.WolfEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -27,7 +26,7 @@ public final class AxoGpt implements ModInitializer {
             dispatcher.register(literal("axobot").then(literal("çağır").executes(context -> {
                 ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
                 ServerWorld world = player.getServerWorld();
-                WolfEntity bot = net.minecraft.entity.EntityType.WOLF.create(world, SpawnReason.COMMAND);
+                WolfEntity bot = net.minecraft.entity.EntityType.WOLF.create(world);
                 if (bot == null) {
                     player.sendMessage(Text.literal("§bAxoGPT §7» Şu an gelemiyorum!"), false);
                     return 0;
