@@ -310,10 +310,9 @@ public final class AxoGpt implements ModInitializer {
         }
         if (chosenSlot < 0 || chosenItem == null) return false;
         String blockId = Registries.BLOCK.getId(chosenItem.getBlock()).toString();
-        int result = bot.getServer().getCommandManager().executeWithPrefix(
+        bot.getServer().getCommandManager().executeWithPrefix(
             bot.getCommandSource().withLevel(4),
             "setblock " + target.getX() + " " + target.getY() + " " + target.getZ() + " " + blockId + " replace");
-        if (result <= 0) return false;
         ItemStack stack = bot.getInventory().getStack(chosenSlot);
         stack.decrement(1);
         if (stack.isEmpty()) bot.getInventory().setStack(chosenSlot, ItemStack.EMPTY);
