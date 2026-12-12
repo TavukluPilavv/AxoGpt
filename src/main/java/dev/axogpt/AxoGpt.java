@@ -140,8 +140,8 @@ public final class AxoGpt implements ModInitializer {
             } else if (input.contains("ev yap") || input.contains("ev inşa et")) {
                 miningMode = false;
                 followEnabled = false;
-                buildStarterHouse(server, bot);
-                reply(sender, "Başlangıç evini kurdum. Bu prototipte yapı komutla yerleştiriliyor; henüz envanterden blok harcamıyor.");
+                String houseResult = buildStarterHouse(bot);
+                reply(sender, houseResult);
             } else if (input.contains("madencilik") || input.contains("maden kaz") || input.contains("kazı yap")) {
                 miningMode = true;
                 followEnabled = false;
@@ -309,11 +309,9 @@ public final class AxoGpt implements ModInitializer {
             }
         }
         if (chosenSlot < 0 || chosenItem == null) return false;
-        String blockId = Registries.BLOCK.getId(chosenItem.getBlock()).toString();
-        bot.getServer().getCommandManager().executeWithPrefix(
-            bot.getCommandSource().withLevel(4),
-            "setblock " + target.getX() + " " + target.getY() + " " + target.getZ() + " " + blockId + " replace");
         ItemStack stack = bot.getInventory().getStack(chosenSlot);
+        boolean placed = bot.getWorld().setBlockState(target, chosenItem.getBlock().getDefaultState());
+        if (!placed) return false;
         stack.decrement(1);
         if (stack.isEmpty()) bot.getInventory().setStack(chosenSlot, ItemStack.EMPTY);
         return true;
@@ -486,24 +484,59 @@ public final class AxoGpt implements ModInitializer {
         }
     }
 
-    private static void buildStarterHouse(MinecraftServer server, ServerPlayerEntity bot) {
-        BlockPos p = bot.getBlockPos();
-        int x = p.getX() + 3, y = p.getY(), z = p.getZ() + 3;
-        ServerCommandSource source = bot.getCommandSource().withLevel(4);
-        fill(server, source, x, y, z, x + 4, y, z + 4, "minecraft:oak_planks");
-        fill(server, source, x, y + 1, z, x + 4, y + 3, z, "minecraft:oak_planks");
-        fill(server, source, x, y + 1, z + 4, x + 4, y + 3, z + 4, "minecraft:oak_planks");
-        fill(server, source, x, y + 1, z, x, y + 3, z + 4, "minecraft:oak_planks");
-        fill(server, source, x + 4, y + 1, z, x + 4, y + 3, z + 4, "minecraft:oak_planks");
-        fill(server, source, x, y + 4, z, x + 4, y + 4, z + 4, "minecraft:oak_planks");
-        fill(server, source, x + 2, y + 1, z, x + 2, y + 2, z, "minecraft:air");
-        fill(server, source, x + 1, y + 1, z + 1, x + 3, y + 2, z + 1, "minecraft:glass");
+    private static int countItemPath(ServerPlayerEntity player, String path) {
+        int total = 0;
+        for (int i = 0; i < player.getInventory().size(); i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().equals(path)) total += stack.getCount();
+        }
+        return total;
     }
 
-    private static void fill(MinecraftServer server, ServerCommandSource source,
-                             int x1, int y1, int z1, int x2, int y2, int z2, String block) {
-        server.getCommandManager().executeWithPrefix(source,
-            "fill " + x1 + " " + y1 + " " + z1 + " " + x2 + " " + y2 + " " + z2 + " " + block);
+    private static boolean consumeItemPath(ServerPlayerEntity player, String path, int amount) {
+        if (countItemPath(player, path) < amount) return false;
+        for (int i = 0; i < player.getInventory().size() && amount > 0; i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (stack.isEmpty() || !Registries.ITEM.getId(stack.getItem()).getPath().equals(path)) continue;
+            int used = Math.min(amount, stack.getCount());
+            stack.decrement(used);
+            amount -= used;
+        }
+        return amount == 0;
+    }
+
+    private static String buildStarterHouse(ServerPlayerEntity bot) {
+        final int planksNeeded = 96;
+        final int glassNeeded = 2;
+        if (countItemPath(bot, "oak_planks") < planksNeeded || countItemPath(bot, "glass") < glassNeeded) {
+            return "Ev için en az 96 meşe tahta ve 2 cam gerekiyor. Envanterimde yeterli malzeme yok; hiçbir şeyi harcamadım.";
+        }
+        BlockPos p = bot.getBlockPos();
+        int x = p.getX() + 3, y = p.getY(), z = p.getZ() + 3;
+        var world = bot.getWorld();
+        var planks = net.minecraft.block.Blocks.OAK_PLANKS.getDefaultState();
+        var glass = net.minecraft.block.Blocks.GLASS.getDefaultState();
+
+        for (int dx = 0; dx < 5; dx++) for (int dz = 0; dz < 5; dz++)
+            world.setBlockState(new BlockPos(x + dx, y, z + dz), planks);
+        for (int dy = 1; dy <= 3; dy++) {
+            for (int i = 0; i < 5; i++) {
+                if (!(i == 2 && dy <= 2)) world.setBlockState(new BlockPos(x + i, y + dy, z), planks);
+                world.setBlockState(new BlockPos(x + i, y + dy, z + 4), planks);
+                if (i != 0 && i != 4) {
+                    world.setBlockState(new BlockPos(x, y + dy, z + i), planks);
+                    world.setBlockState(new BlockPos(x + 4, y + dy, z + i), planks);
+                }
+            }
+        }
+        for (int dx = 0; dx < 5; dx++) for (int dz = 0; dz < 5; dz++)
+            world.setBlockState(new BlockPos(x + dx, y + 4, z + dz), planks);
+        world.setBlockState(new BlockPos(x + 1, y + 2, z), glass);
+        world.setBlockState(new BlockPos(x + 3, y + 2, z), glass);
+
+        consumeItemPath(bot, "oak_planks", planksNeeded);
+        consumeItemPath(bot, "glass", glassNeeded);
+        return "Başlangıç evini envanterimdeki 96 meşe tahta ve 2 camı kullanarak kurdum.";
     }
 
     private static void reply(ServerPlayerEntity player, String text) {
