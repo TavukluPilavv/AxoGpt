@@ -10,6 +10,8 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.BlockItem;
+import net.minecraft.util.math.Direction;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.RecipeEntry;
 import net.minecraft.recipe.RecipeType;
@@ -164,6 +166,24 @@ public final class AxoGpt implements ModInitializer {
                 reply(sender, "Peşindeyim! Çok hızlı gitme, bacaklarım yoruluyor.");
             } else if (input.contains("odun")) {
                 reply(sender, "Yine mi odun? Peki, ama bu sefer mola hakkımı kullanacağım!");
+            } else if ((input.contains("crafting table") || input.contains("crafting_table")
+                    || input.contains("çalışma masası") || input.contains("çalışma tezgahı"))
+                    && (input.contains("koy") || input.contains("yerleştir"))) {
+                BlockPos target = findPlacementPosition(bot);
+                if (target != null && placeBlockFromInventory(bot, "crafting_table", target)) {
+                    lookAtAndUseBlock(server, bot, target);
+                    reply(sender, "Crafting table'ı envanterimden alıp yere koydum.");
+                } else {
+                    reply(sender, "Crafting table koyamadım. Envanterimde olmalı ve önümde boş yer bulunmalı.");
+                }
+            } else if (input.endsWith(" koy") || input.endsWith(" yerleştir") || input.contains("blok koy")) {
+                String requested = input.replace("blok", "").replace("yerleştir", "").replace("koy", "").trim();
+                BlockPos target = findPlacementPosition(bot);
+                if (target != null && placeBlockFromInventory(bot, requested, target)) {
+                    reply(sender, "İstediğin bloğu envanterimden kullanarak yerleştirdim.");
+                } else {
+                    reply(sender, "Bloğu koyamadım. İstenen blok envanterimde olmalı ve önümde uygun boşluk bulunmalı.");
+                }
             } else if (input.contains("craft") || input.contains("üret")) {
                 reply(sender, craftFromVanillaRecipes(bot, input));
             } else if (input.contains("envanter") || input.contains("çantam") || input.contains("ne taşı")) {
@@ -231,11 +251,96 @@ public final class AxoGpt implements ModInitializer {
         }
     }
 
+    private static BlockPos findPlacementPosition(ServerPlayerEntity bot) {
+        Direction[] directions = {bot.getHorizontalFacing(), bot.getHorizontalFacing().getOpposite(),
+            bot.getHorizontalFacing().rotateYClockwise(), bot.getHorizontalFacing().rotateYCounterclockwise()};
+        for (Direction direction : directions) {
+            BlockPos candidate = bot.getBlockPos().offset(direction);
+            if (bot.getWorld().getBlockState(candidate).isReplaceable()
+                    && !bot.getWorld().getBlockState(candidate.down()).isAir()) {
+                return candidate.toImmutable();
+            }
+        }
+        return null;
+    }
+
+    private static BlockPos findNearbyCraftingTable(ServerPlayerEntity bot) {
+        BlockPos origin = bot.getBlockPos();
+        for (int x = -4; x <= 4; x++) {
+            for (int y = -2; y <= 2; y++) {
+                for (int z = -4; z <= 4; z++) {
+                    BlockPos pos = origin.add(x, y, z);
+                    if (bot.getWorld().getBlockState(pos).isOf(net.minecraft.block.Blocks.CRAFTING_TABLE)) {
+                        return pos.toImmutable();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean placeBlockFromInventory(ServerPlayerEntity bot, String requested, BlockPos target) {
+        if (target == null || !bot.getWorld().getBlockState(target).isReplaceable()) return false;
+        String wanted = requested == null ? "" : requested.toLowerCase(java.util.Locale.ROOT).trim()
+            .replace('ı', 'i').replace('ş', 's').replace('ç', 'c').replace('ğ', 'g')
+            .replace('ö', 'o').replace('ü', 'u').replace(' ', '_');
+        if (wanted.equals("tas")) wanted = "cobblestone";
+        if (wanted.equals("tahta") || wanted.equals("tahta_blok")) wanted = "oak_planks";
+        if (wanted.equals("cam")) wanted = "glass";
+        if (wanted.equals("calisma_masasi") || wanted.equals("calisma_tezgahi")) wanted = "crafting_table";
+
+        int chosenSlot = -1;
+        BlockItem chosenItem = null;
+        int selected = bot.getInventory().selectedSlot;
+        if (wanted.isBlank() && selected >= 0 && selected < 9
+                && bot.getInventory().getStack(selected).getItem() instanceof BlockItem selectedBlock) {
+            chosenSlot = selected;
+            chosenItem = selectedBlock;
+        } else {
+            for (int slot = 0; slot < bot.getInventory().size(); slot++) {
+                ItemStack stack = bot.getInventory().getStack(slot);
+                if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) continue;
+                String id = Registries.ITEM.getId(stack.getItem()).getPath();
+                if (wanted.isBlank() || id.contains(wanted)) {
+                    chosenSlot = slot;
+                    chosenItem = blockItem;
+                    break;
+                }
+            }
+        }
+        if (chosenSlot < 0 || chosenItem == null) return false;
+        String blockId = Registries.BLOCK.getId(chosenItem.getBlock()).toString();
+        int result = bot.getServer().getCommandManager().executeWithPrefix(
+            bot.getCommandSource().withLevel(4),
+            "setblock " + target.getX() + " " + target.getY() + " " + target.getZ() + " " + blockId + " replace");
+        if (result <= 0) return false;
+        ItemStack stack = bot.getInventory().getStack(chosenSlot);
+        stack.decrement(1);
+        if (stack.isEmpty()) bot.getInventory().setStack(chosenSlot, ItemStack.EMPTY);
+        return true;
+    }
+
+    private static void lookAtAndUseBlock(MinecraftServer server, ServerPlayerEntity bot, BlockPos target) {
+        ServerCommandSource source = bot.getCommandSource().withLevel(4);
+        server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " look at "
+            + (target.getX() + 0.5) + " " + (target.getY() + 0.5) + " " + (target.getZ() + 0.5));
+        server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " use once");
+    }
+
     private static String craftFromVanillaRecipes(ServerPlayerEntity bot, String request) {
         String wanted = request.replace("craft", "").replace("üret", "").trim()
             .toLowerCase(java.util.Locale.ROOT);
         MinecraftServer server = bot.getServer();
         if (server == null) return "Tarif defterine şu an erişemiyorum.";
+        BlockPos table = findNearbyCraftingTable(bot);
+        if (table == null) {
+            BlockPos placement = findPlacementPosition(bot);
+            if (placement == null || !placeBlockFromInventory(bot, "crafting_table", placement)) {
+                return "Crafting table bulamadım. Önce envanterime bir crafting table koymalısın.";
+            }
+            table = placement;
+        }
+        lookAtAndUseBlock(server, bot, table);
 
         for (RecipeEntry<CraftingRecipe> entry : server.getRecipeManager().listAllOfType(RecipeType.CRAFTING)) {
             CraftingRecipe recipe = entry.value();
