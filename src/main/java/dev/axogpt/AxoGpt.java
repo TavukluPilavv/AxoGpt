@@ -10,6 +10,14 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.item.ItemStack;
+import net.minecraft.recipe.CraftingRecipe;
+import net.minecraft.recipe.RecipeEntry;
+import net.minecraft.recipe.RecipeType;
+import net.minecraft.recipe.ShapedRecipe;
+import net.minecraft.recipe.Ingredient;
+import net.minecraft.recipe.input.CraftingRecipeInput;
+import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.registry.Registries;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
@@ -157,7 +165,14 @@ public final class AxoGpt implements ModInitializer {
             } else if (input.contains("odun")) {
                 reply(sender, "Yine mi odun? Peki, ama bu sefer mola hakkımı kullanacağım!");
             } else if (input.contains("craft") || input.contains("üret")) {
-                reply(sender, craftBasicItem(bot));
+                reply(sender, craftFromVanillaRecipes(bot, input));
+            } else if (input.contains("envanter") || input.contains("çantam") || input.contains("ne taşı")) {
+                reply(sender, inventorySummary(bot));
+            } else if (input.contains("nasılsın") || input.contains("durum") || input.contains("kaç can")) {
+                reply(sender, "Durum raporu: " + bot.getHealth() + " can, açlık " + bot.getHungerManager().getFoodLevel()
+                    + "/20. " + (miningMode ? "Şu an madencilik görevindeyim." : followEnabled ? "Seni takip ediyorum." : "Bekleme modundayım."));
+            } else if (input.contains("ne yap") || input.contains("yardım") || input.contains("komut")) {
+                reply(sender, "Beni yönlendirebilirsin: 'beni takip et', 'dur', 'madencilik yap', 'kaynak topla', 'craft meşale', 'envanterim', 'koordinat kaydet', 'koordinata dön' veya 'ev yap'.");
             } else if (input.contains("yemek") || input.contains("aciktim") || input.contains("acık")) {
                 tryEat(bot, server);
                 reply(sender, "Açlığımı kontrol ettim; hızlı çubukta yiyecek varsa yemeyi deniyorum.");
@@ -216,37 +231,90 @@ public final class AxoGpt implements ModInitializer {
         }
     }
 
-    private static String craftBasicItem(ServerPlayerEntity bot) {
-        String[][] recipes = {
-            {"minecraft:oak_log", "1", "minecraft:oak_planks", "4", "Tahta"},
-            {"minecraft:spruce_log", "1", "minecraft:spruce_planks", "4", "Ladin tahta"},
-            {"minecraft:birch_log", "1", "minecraft:birch_planks", "4", "Huş tahta"},
-            {"minecraft:oak_planks", "2", "minecraft:stick", "4", "Çubuk"},
-            {"minecraft:coal", "1", "minecraft:stick", "1", "minecraft:torch", "4", "Meşale"},
-            {"minecraft:wheat", "3", "minecraft:bread", "1", "Ekmek"},
-            {"minecraft:oak_planks", "8", "minecraft:chest", "1", "Sandık"},
-            {"minecraft:oak_planks", "4", "minecraft:crafting_table", "1", "Çalışma masası"}
-        };
-        for (String[] recipe : recipes) {
-            int pairs = (recipe.length - 3) / 2;
+    private static String craftFromVanillaRecipes(ServerPlayerEntity bot, String request) {
+        String wanted = request.replace("craft", "").replace("üret", "").trim()
+            .toLowerCase(java.util.Locale.ROOT);
+        MinecraftServer server = bot.getServer();
+        if (server == null) return "Tarif defterine şu an erişemiyorum.";
+
+        for (RecipeEntry<CraftingRecipe> entry : server.getRecipeManager().listAllOfType(RecipeType.CRAFTING)) {
+            CraftingRecipe recipe = entry.value();
+            int width = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : 3;
+            int height = recipe instanceof ShapedRecipe shaped ? shaped.getHeight() : 3;
+            if (width > 3 || height > 3) continue;
+
+            java.util.List<ItemStack> grid = new java.util.ArrayList<>(
+                java.util.Collections.nCopies(width * height, ItemStack.EMPTY));
+            Map<Integer, Integer> used = new java.util.HashMap<>();
+            DefaultedList<Ingredient> ingredients = recipe.getIngredients();
             boolean enough = true;
-            for (int i = 0; i < pairs; i++) {
-                if (countItem(bot, recipe[i * 2]) < Integer.parseInt(recipe[i * 2 + 1])) {
-                    enough = false;
-                    break;
+
+            for (int i = 0; i < ingredients.size(); i++) {
+                Ingredient ingredient = ingredients.get(i);
+                if (ingredient.isEmpty()) continue;
+                int foundSlot = -1;
+                for (int slot = 0; slot < bot.getInventory().size(); slot++) {
+                    ItemStack stack = bot.getInventory().getStack(slot);
+                    if (!stack.isEmpty() && stack.getCount() > used.getOrDefault(slot, 0)
+                            && ingredient.test(stack)) {
+                        foundSlot = slot;
+                        break;
+                    }
                 }
+                if (foundSlot < 0) { enough = false; break; }
+                ItemStack source = bot.getInventory().getStack(foundSlot);
+                grid.set(i, new ItemStack(source.getItem(), 1));
+                used.put(foundSlot, used.getOrDefault(foundSlot, 0) + 1);
             }
             if (!enough) continue;
-            for (int i = 0; i < pairs; i++) {
-                removeItem(bot, recipe[i * 2], Integer.parseInt(recipe[i * 2 + 1]));
+
+            CraftingRecipeInput input = CraftingRecipeInput.create(width, height, grid);
+            if (!recipe.matches(input, bot.getWorld())) continue;
+            ItemStack preview = recipe.getResult(bot.getWorld().getRegistryManager());
+            if (preview.isEmpty()) continue;
+            String itemId = Registries.ITEM.getId(preview.getItem()).getPath();
+            String itemName = preview.getName().getString().toLowerCase(java.util.Locale.ROOT);
+            if (!wanted.isBlank() && !itemId.contains(wanted.replace(' ', '_'))
+                    && !itemName.contains(wanted)) continue;
+
+            ItemStack output = recipe.craft(input, bot.getWorld().getRegistryManager());
+            if (output.isEmpty()) continue;
+            DefaultedList<ItemStack> remainder = recipe.getRemainder(input);
+            used.forEach((slot, amount) -> bot.getInventory().getStack(slot).decrement(amount));
+            for (ItemStack stack : remainder) {
+                if (!stack.isEmpty()) {
+                    ItemStack copy = stack.copy();
+                    if (!bot.getInventory().insertStack(copy)) bot.dropItem(copy, false);
+                }
             }
-            net.minecraft.item.Item item = net.minecraft.registry.Registries.ITEM.get(
-                net.minecraft.util.Identifier.of(recipe[pairs * 2]));
-            ItemStack output = new ItemStack(item, Integer.parseInt(recipe[pairs * 2 + 1]));
+            String name = output.getName().getString();
+            int count = output.getCount();
             if (!bot.getInventory().insertStack(output)) bot.dropItem(output, false);
-            return recipe[recipe.length - 1] + " ürettim; malzemeleri envanterimden kullandım.";
+            return "Gerçek oyun tarifini kullandım: " + count + " adet " + name + " ürettim.";
         }
-        return "Tanıdığım tarifler için yeterli malzemem yok. Odun, kömür, çubuk veya buğday getir.";
+        return wanted.isBlank()
+            ? "Envanterimde tamamlayabildiğim bir crafting tarifi yok."
+            : wanted + " için tarif bulamadım veya malzemem yetmiyor.";
+    }
+
+    private static String inventorySummary(ServerPlayerEntity bot) {
+        Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < bot.getInventory().size(); i++) {
+            ItemStack stack = bot.getInventory().getStack(i);
+            if (!stack.isEmpty()) {
+                String name = stack.getName().getString();
+                counts.put(name, counts.getOrDefault(name, 0) + stack.getCount());
+            }
+        }
+        if (counts.isEmpty()) return "Envanterim boş. Önce kaynak toplamam gerek.";
+        StringBuilder result = new StringBuilder("Envanterim: ");
+        int shown = 0;
+        for (Map.Entry<String, Integer> item : counts.entrySet()) {
+            if (shown == 8) { result.append(" ve diğer eşyalar"); break; }
+            if (shown++ > 0) result.append(", ");
+            result.append(item.getValue()).append(" ").append(item.getKey());
+        }
+        return result.toString();
     }
 
     private static int countItem(ServerPlayerEntity player, String id) {
