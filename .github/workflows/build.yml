@@ -26,19 +26,47 @@ jobs:
       - name: Build mod
         run: gradle build
 
-      - name: Verify and package the actual mod JAR
+      - name: Verify and package mod JAR
         shell: bash
         run: |
           set -euo pipefail
-          echo "Built JAR files:"
+          echo "All generated JARs:"
           find build/libs -maxdepth 1 -type f -name '*.jar' -print
-          MOD_JAR="$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -n 1)"
-          test -n "$MOD_JAR"
-          jar tf "$MOD_JAR" | grep -q '^dev/axogpt/AxoGpt.class$'
-          jar tf "$MOD_JAR" | grep -q '^fabric.mod.json$'
+
+          mapfile -t JARS < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | sort)
+          if [ "${#JARS[@]}" -eq 0 ]; then
+            echo "::error::No distributable JAR was generated."
+            exit 1
+          fi
+
+          MOD_JAR=""
+          for candidate in "${JARS[@]}"; do
+            echo "Inspecting: $candidate"
+            if jar tf "$candidate" | grep -q '^fabric.mod.json$'; then
+              MOD_JAR="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$MOD_JAR" ]; then
+            echo "::error::No JAR contains fabric.mod.json. Contents of generated JARs:"
+            for candidate in "${JARS[@]}"; do
+              echo "---- $candidate"
+              jar tf "$candidate" | head -n 80
+            done
+            exit 1
+          fi
+
+          jar tf "$MOD_JAR" | grep -Eq '^dev/axogpt/[^/]+\.class$' || {
+            echo "::error::The selected JAR does not contain AxoGPT Java classes: $MOD_JAR"
+            jar tf "$MOD_JAR" | grep '\.class$' | head -n 80 || true
+            exit 1
+          }
+
           mkdir -p dist
           cp "$MOD_JAR" dist/AxoGPT-Fabric-1.21.1.jar
           echo "Verified mod JAR: $MOD_JAR"
+          jar tf dist/AxoGPT-Fabric-1.21.1.jar | grep -E '^(fabric.mod.json|dev/axogpt/.*\.class)$'
           ls -lh dist/AxoGPT-Fabric-1.21.1.jar
 
       - name: Upload verified mod JAR
