@@ -3,15 +3,21 @@ package dev.axogpt;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldSavePath;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import java.util.Properties;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,6 +56,8 @@ public final class AxoGpt implements ModInitializer {
             })))
         );
 
+        ServerLifecycleEvents.SERVER_STARTED.register(AxoGpt::loadMemory);
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (++followTick < 20) return;
             followTick = 0;
@@ -79,6 +87,7 @@ public final class AxoGpt implements ModInitializer {
                 reply(sender, "Selam! Görev bekliyorum. Ama mola hakkım da var.");
             } else if (input.contains("koordinat kaydet") || input.contains("burayı hatırla")) {
                 SAVED_POSITIONS.put(ownerId, sender.getBlockPos().toImmutable());
+                saveMemory(server);
                 BlockPos p = sender.getBlockPos();
                 reply(sender, "Tamam, burayı not ettim: " + p.getX() + ", " + p.getY() + ", " + p.getZ() + ".");
             } else if (input.contains("koordinata dön") || input.contains("kaydettiğin yere dön")) {
@@ -108,6 +117,49 @@ public final class AxoGpt implements ModInitializer {
             }
         });
         LOGGER.info("AxoGPT companion initialized.");
+    }
+
+
+    private static Path memoryFile(MinecraftServer server) {
+        return server.getSavePath(WorldSavePath.ROOT).resolve("axogpt-memory.properties");
+    }
+
+    private static void loadMemory(MinecraftServer server) {
+        Path file = memoryFile(server);
+        if (!Files.exists(file)) return;
+        Properties properties = new Properties();
+        try (var reader = Files.newBufferedReader(file)) {
+            properties.load(reader);
+            for (String key : properties.stringPropertyNames()) {
+                String[] values = properties.getProperty(key, "").split(",");
+                if (values.length != 3) continue;
+                try {
+                    SAVED_POSITIONS.put(UUID.fromString(key),
+                        new BlockPos(Integer.parseInt(values[0]), Integer.parseInt(values[1]),
+                            Integer.parseInt(values[2])).toImmutable());
+                } catch (IllegalArgumentException ignored) {
+                    LOGGER.warn("Skipping invalid AxoGPT memory entry for {}", key);
+                }
+            }
+            LOGGER.info("Loaded {} AxoGPT saved locations.", SAVED_POSITIONS.size());
+        } catch (IOException exception) {
+            LOGGER.error("Could not load AxoGPT memory.", exception);
+        }
+    }
+
+    private static void saveMemory(MinecraftServer server) {
+        Properties properties = new Properties();
+        SAVED_POSITIONS.forEach((uuid, pos) ->
+            properties.setProperty(uuid.toString(), pos.getX() + "," + pos.getY() + "," + pos.getZ()));
+        try {
+            Path file = memoryFile(server);
+            Files.createDirectories(file.getParent());
+            try (var writer = Files.newBufferedWriter(file)) {
+                properties.store(writer, "AxoGPT saved player locations");
+            }
+        } catch (IOException exception) {
+            LOGGER.error("Could not save AxoGPT memory.", exception);
+        }
     }
 
     private static void buildStarterHouse(MinecraftServer server, ServerPlayerEntity bot) {
