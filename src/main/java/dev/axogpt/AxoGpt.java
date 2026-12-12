@@ -146,7 +146,7 @@ public final class AxoGpt implements ModInitializer {
             } else if (input.contains("odun")) {
                 reply(sender, "Yine mi odun? Peki, ama bu sefer mola hakkımı kullanacağım!");
             } else if (input.contains("craft") || input.contains("üret")) {
-                reply(sender, "Craft görevini anladım. Gerçek tarif yerleştirme ve üretim sistemi bu sürümde henüz tamamlanmadı; eşya uydurup envantere eklemeyeceğim.");
+                reply(sender, craftBasicItem(bot));
             } else if (input.contains("yemek") || input.contains("aciktim") || input.contains("acık")) {
                 tryEat(bot, server);
                 reply(sender, "Açlığımı kontrol ettim; hızlı çubukta yiyecek varsa yemeyi deniyorum.");
@@ -168,6 +168,62 @@ public final class AxoGpt implements ModInitializer {
                     "player " + BOT_NAME + " use once");
                 return;
             }
+        }
+    }
+
+    private static String craftBasicItem(ServerPlayerEntity bot) {
+        String[][] recipes = {
+            {"minecraft:oak_log", "1", "minecraft:oak_planks", "4", "Tahta"},
+            {"minecraft:spruce_log", "1", "minecraft:spruce_planks", "4", "Ladin tahta"},
+            {"minecraft:birch_log", "1", "minecraft:birch_planks", "4", "Huş tahta"},
+            {"minecraft:oak_planks", "2", "minecraft:stick", "4", "Çubuk"},
+            {"minecraft:coal", "1", "minecraft:stick", "1", "minecraft:torch", "4", "Meşale"},
+            {"minecraft:wheat", "3", "minecraft:bread", "1", "Ekmek"},
+            {"minecraft:oak_planks", "8", "minecraft:chest", "1", "Sandık"},
+            {"minecraft:oak_planks", "4", "minecraft:crafting_table", "1", "Çalışma masası"}
+        };
+        for (String[] recipe : recipes) {
+            int pairs = (recipe.length - 1) / 2;
+            boolean enough = true;
+            for (int i = 0; i < pairs; i++) {
+                if (countItem(bot, recipe[i * 2]) < Integer.parseInt(recipe[i * 2 + 1])) {
+                    enough = false;
+                    break;
+                }
+            }
+            if (!enough) continue;
+            for (int i = 0; i < pairs; i++) {
+                removeItem(bot, recipe[i * 2], Integer.parseInt(recipe[i * 2 + 1]));
+            }
+            net.minecraft.item.Item item = net.minecraft.registry.Registries.ITEM.get(
+                net.minecraft.util.Identifier.of(recipe[pairs * 2]));
+            ItemStack output = new ItemStack(item, Integer.parseInt(recipe[pairs * 2 + 1]));
+            if (!bot.getInventory().insertStack(output)) bot.dropItem(output, false);
+            return recipe[recipe.length - 1] + " ürettim; malzemeleri envanterimden kullandım.";
+        }
+        return "Tanıdığım tarifler için yeterli malzemem yok. Odun, kömür, çubuk veya buğday getir.";
+    }
+
+    private static int countItem(ServerPlayerEntity player, String id) {
+        net.minecraft.item.Item item = net.minecraft.registry.Registries.ITEM.get(
+            net.minecraft.util.Identifier.of(id));
+        int count = 0;
+        for (int i = 0; i < player.getInventory().size(); i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (stack.isOf(item)) count += stack.getCount();
+        }
+        return count;
+    }
+
+    private static void removeItem(ServerPlayerEntity player, String id, int amount) {
+        net.minecraft.item.Item item = net.minecraft.registry.Registries.ITEM.get(
+            net.minecraft.util.Identifier.of(id));
+        for (int i = 0; i < player.getInventory().size() && amount > 0; i++) {
+            ItemStack stack = player.getInventory().getStack(i);
+            if (!stack.isOf(item)) continue;
+            int removed = Math.min(amount, stack.getCount());
+            stack.decrement(removed);
+            amount -= removed;
         }
     }
 
