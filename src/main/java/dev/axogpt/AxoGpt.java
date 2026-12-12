@@ -183,7 +183,7 @@ public final class AxoGpt implements ModInitializer {
             {"minecraft:oak_planks", "4", "minecraft:crafting_table", "1", "Çalışma masası"}
         };
         for (String[] recipe : recipes) {
-            int pairs = (recipe.length - 1) / 2;
+            int pairs = (recipe.length - 3) / 2;
             boolean enough = true;
             for (int i = 0; i < pairs; i++) {
                 if (countItem(bot, recipe[i * 2]) < Integer.parseInt(recipe[i * 2 + 1])) {
