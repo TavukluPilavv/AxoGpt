@@ -9,6 +9,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
 
@@ -32,6 +33,9 @@ public final class AxoGpt implements ModInitializer {
     private static final Map<UUID, BlockPos> SAVED_POSITIONS = new ConcurrentHashMap<>();
     private static UUID ownerId;
     private static int followTick;
+    private static int survivalTick;
+    private static boolean followEnabled = true;
+    private static boolean miningMode = false;
 
     @Override
     public void onInitialize() {
@@ -65,6 +69,19 @@ public final class AxoGpt implements ModInitializer {
             ServerPlayerEntity bot = server.getPlayerManager().getPlayer(BOT_NAME);
             ServerPlayerEntity owner = ownerId == null ? null : server.getPlayerManager().getPlayer(ownerId);
             if (bot == null || owner == null || bot == owner) return;
+            if (++survivalTick >= 5) {
+                survivalTick = 0;
+                tryEat(bot, server);
+            }
+            if (miningMode) {
+                if (bot.squaredDistanceTo(owner) > 144.0) {
+                    miningMode = false;
+                    server.getCommandManager().executeWithPrefix(bot.getCommandSource().withLevel(4), "player " + BOT_NAME + " stop");
+                    reply(owner, "Senden uzaklaştım; güvenlik için kazmayı durdurdum.");
+                }
+                return;
+            }
+            if (!followEnabled) return;
 
             ServerCommandSource source = bot.getCommandSource().withLevel(4);
             if (bot.squaredDistanceTo(owner) > 25.0) {
@@ -100,26 +117,59 @@ public final class AxoGpt implements ModInitializer {
                     reply(sender, "Kayıtlı koordinata dönüyorum!");
                 }
             } else if (input.contains("ev yap") || input.contains("ev inşa et")) {
+                miningMode = false;
+                followEnabled = false;
                 buildStarterHouse(server, bot);
-                reply(sender, "Evi kurmaya başladım! Malzemeleri şimdilik komutla yerleştirdim; sonraki aşamada envanterden gerçek blok kullanımı eklenmeli.");
+                reply(sender, "Başlangıç evini kurdum. Bu prototipte yapı komutla yerleştiriliyor; henüz envanterden blok harcamıyor.");
+            } else if (input.contains("madencilik") || input.contains("maden kaz") || input.contains("kazı yap")) {
+                miningMode = true;
+                followEnabled = false;
+                server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " look at " + sender.getX() + " " + (sender.getY() - 1) + " " + sender.getZ());
+                server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " attack continuous");
+                reply(sender, "Madencilik moduna geçtim. Carpet saldırı eylemiyle önündeki bloğu kazmayı deneyeceğim; senden 12 blok uzaklaşırsam duracağım.");
+            } else if (input.contains("odun topla") || input.contains("kaynak topla")) {
+                miningMode = true;
+                followEnabled = false;
+                server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " look at " + sender.getX() + " " + (sender.getY() + 1) + " " + sender.getZ());
+                server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " attack continuous");
+                reply(sender, "Kaynak toplama modundayım; erişebildiğim hedefleri kırmayı deneyeceğim.");
             } else if (input.contains("dur") || input.contains("bekle")) {
+                miningMode = false;
+                followEnabled = false;
                 server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " stop");
-                reply(sender, "Peki, burada bekliyorum.");
+                reply(sender, "Peki, bütün hareketleri durdurdum.");
             } else if (input.contains("takip et") || input.contains("yanıma gel")) {
+                miningMode = false;
+                followEnabled = true;
+                server.getCommandManager().executeWithPrefix(source, "player " + BOT_NAME + " stop");
                 reply(sender, "Peşindeyim! Çok hızlı gitme, bacaklarım yoruluyor.");
             } else if (input.contains("odun")) {
                 reply(sender, "Yine mi odun? Peki, ama bu sefer mola hakkımı kullanacağım!");
             } else if (input.contains("craft") || input.contains("üret")) {
-                reply(sender, "Üretim görevini aldım. Gerçek envanter ve çalışma masası tarif sistemi henüz eklenmedi.");
+                reply(sender, "Craft görevini anladım. Gerçek tarif yerleştirme ve üretim sistemi bu sürümde henüz tamamlanmadı; eşya uydurup envantere eklemeyeceğim.");
             } else if (input.contains("yemek") || input.contains("aciktim") || input.contains("acık")) {
-                reply(sender, "Açlık yönetimi sıradaki sistemlerden. Şu an otomatik yemek tüketemiyorum.");
+                tryEat(bot, server);
+                reply(sender, "Açlığımı kontrol ettim; hızlı çubukta yiyecek varsa yemeyi deniyorum.");
             } else if (input.contains("savaş") || input.contains("pvp")) {
-                reply(sender, "Savaş davranışı henüz hazır değil; şimdilik yanında kalıp takip edeceğim.");
+                reply(sender, "Gelişmiş kalkan ve PvP karar sistemi henüz tamamlanmadı.");
             }
         });
         LOGGER.info("AxoGPT companion initialized.");
     }
 
+
+    private static void tryEat(ServerPlayerEntity bot, MinecraftServer server) {
+        if (bot.getHungerManager().getFoodLevel() > 14) return;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = bot.getInventory().getStack(slot);
+            if (!stack.isEmpty() && stack.isFood()) {
+                bot.getInventory().selectedSlot = slot;
+                server.getCommandManager().executeWithPrefix(bot.getCommandSource().withLevel(4),
+                    "player " + BOT_NAME + " use once");
+                return;
+            }
+        }
+    }
 
     private static Path memoryFile(MinecraftServer server) {
         return server.getSavePath(WorldSavePath.ROOT).resolve("axogpt-memory.properties");
