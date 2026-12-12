@@ -162,7 +162,7 @@ public final class AxoGpt implements ModInitializer {
         if (bot.getHungerManager().getFoodLevel() > 14) return;
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = bot.getInventory().getStack(slot);
-            if (!stack.isEmpty() && stack.isFood()) {
+            if (!stack.isEmpty() && stack.getItem().getFoodComponent() != null) {
                 bot.getInventory().selectedSlot = slot;
                 server.getCommandManager().executeWithPrefix(bot.getCommandSource().withLevel(4),
                     "player " + BOT_NAME + " use once");
