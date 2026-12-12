@@ -10,7 +10,7 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.WorldSavePath;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -121,7 +121,7 @@ public final class AxoGpt implements ModInitializer {
 
 
     private static Path memoryFile(MinecraftServer server) {
-        return server.getSavePath(WorldSavePath.ROOT).resolve("axogpt-memory.properties");
+        return server.getRunDirectory().toPath().resolve("saves").resolve(server.getSaveProperties().getLevelName()).resolve("axogpt-memory.properties");
     }
 
     private static void loadMemory(MinecraftServer server) {
