@@ -1,26 +1,18 @@
 # AxoGPT
 
-Minecraft Java 1.21.1 / Fabric companion prototype.
+Minecraft Java 1.21.1 / Fabric single-player companion mod.
+
+## Required mods
+- Fabric Loader for Minecraft 1.21.1
+- Fabric API for Minecraft 1.21.1
+- Carpet Mod **1.4.147** for Minecraft 1.21–1.21.1
 
 ## In-game use
+Use `/axobot çağır`. AxoGPT is created through Carpet's fake-player system as a player entity, not as a wolf or another mob. The current prototype periodically steers the fake player toward the nearest real player and supports a few Turkish chat replies.
 
-Use only this summon command:
-
-`/axobot çağır`
-
-It summons a tamed wolf named **AxoGPT**. The wolf is owned by the player, uses Minecraft's built-in owner-following and owner-defense behavior, and is saved with the world like other entities.
-
-Chat examples:
-- Say "selam" or "merhaba" for a greeting.
-- Say "odun" for a playful, medium-stubborn reply.
-- Say "ev yap" or "ev inşa et" to build a small starter hut near the player.
-
-## Current scope — read before testing
-
-This is an early playable prototype, not yet the complete autonomous AI companion. It does **not** currently mine resources, craft tools, manage hunger, plan complex routes, remember arbitrary coordinates in a separate memory system, or independently design/build any requested structure. The starter hut is a fixed small build triggered by chat text. Those systems need further implementation and in-game testing.
+## Development status
+This is the player-entity foundation, not the finished autonomous companion. Mining, gathering, crafting, hunger management, coordinate memory, robust navigation, building plans, recovery, and advanced game-combat behavior remain under development and require in-game testing. This build is not yet the completed LT4-target companion.
 
 ## Build
-
-Requires Java 21, Minecraft 1.21.1, Fabric Loader and Fabric API.
-
-GitHub Actions builds the mod JAR on pushes to main and uploads it as the `AxoGPT-Fabric-1.21.1` artifact.
+Java 21, Minecraft 1.21.1, Fabric Loader, Fabric API and Carpet 1.4.147.
+GitHub Actions builds and uploads the mod JAR.
