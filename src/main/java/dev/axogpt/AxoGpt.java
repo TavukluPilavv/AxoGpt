@@ -10,6 +10,7 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.item.ItemStack;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.WorldSavePath;
 
@@ -162,7 +163,7 @@ public final class AxoGpt implements ModInitializer {
         if (bot.getHungerManager().getFoodLevel() > 14) return;
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = bot.getInventory().getStack(slot);
-            if (!stack.isEmpty() && stack.getItem().getFoodComponent() != null) {
+            if (!stack.isEmpty() && stack.get(DataComponentTypes.FOOD) != null) {
                 bot.getInventory().selectedSlot = slot;
                 server.getCommandManager().executeWithPrefix(bot.getCommandSource().withLevel(4),
                     "player " + BOT_NAME + " use once");
